@@ -8,7 +8,7 @@ import * as Fx from './status.js';
 import { STATES } from './numbers.js';
 import { says as kitSays } from './class-gear.js'; import * as S from './sim.js'; import * as Road from './road.js'; import { scores, wayTo, waitSay, RULE_SAY, REST_SAY, WIN_WHY } from './climb.js'; import { roadPage, heroRoad, storedRoad, takeLimits } from './road-page.js'; const { mode } = Road;
 import { tierOf, peek, plugDone } from './appraise.js'; import { scoreRow, scoreSays, plugScored, plugHero, kinOf, kinSays, kinTip } from './godscore.js'; import { tierTable, affixTip } from './tierlist.js'; import { paceLine, paceTip, speedName } from './pace-ui.js'; import { GLINTS, plugGlint, glintHow, glint, glintSays, glintKey, appraisal, shines, fell } from './glint.js'; import { replayScreens } from './replay-ui.js'; import { pointScreens } from './points-ui.js'; import { dragRules } from './drag-ui.js'; import { oddScreens } from './odd-ui.js'; import { familyScreens } from './family-ui.js'; import { villageScreens } from './village-ui.js'; import { altarScreens, scar, corLine, corShort, withGift } from './corrupt-ui.js'; import { forgeScreens, crest } from './ascend-ui.js'; import { ASCEND } from './ascend-data.js'; import { renownScreen, renownSays } from './renown-page.js'; import { progressScreen, deedSays } from './progress-page.js'; import { PROGRESS, carry } from './progress.js'; import { pool as poolKnown, knownOf } from './known.js'; import { codexPage } from './codex.js'; import { TRIALS } from './trials-data.js'; import { renownOf, renownOpen, freeRenown } from './renown.js'; import { pactScreens } from './pact-ui.js'; import { trialScreens } from './trials-ui.js'; import { chartScreens } from './charts-ui.js';
-import { lessonText, groupOf as lessonGroup, SAYS, NOTES } from './lessons.js';
+import { lessonText, groupOf as lessonGroup, SAYS, NOTES, TEACH } from './lessons.js';
 import { HAZARD_GROUPS, hazardList } from './avoid.js';
 import { flaskSay, harmSay, lifeCounts, visitCounts } from './tally-page.js';
 import { watchDoes, watchOn, watchToast } from './routewatch-page.js';
@@ -473,11 +473,15 @@ function escaped(e) {
   n.style.left = Math.max(130, Math.min(w - 130, x)) + 'px'; n.style.top = Math.max(100, y - 96) + 'px'; n.hidden = false; n.classList.remove('go'); void n.offsetWidth; n.classList.add('go');
 }
 // A learned rule at work. A tap opens its switch.
+// The fight counts its pauses in game time, and starts again in every zone. This counts them on the clock as well: at 8x speed the next note would come before the last one is gone, and one would always be up.
+const noted = { any: -1e9 };
 function taughtNote(e) {
-  if (hush) return; const n = $('taught'), [x, y] = view.at(e.x, e.y), w = $('view').clientWidth; n.dataset.v = e.kind; n.innerHTML = `${icon('learn')}<span><small>Learned from ${esc(beastName(e.kind))}</small><b>${NOTES[e.trick]}</b></span>`;
+  if (hush) return; const now = performance.now(); if (now - noted.any < TEACH.apart * 1000 || now - noted[e.kind] < TEACH.quiet * 1000) return; noted.any = noted[e.kind] = now;
+  const n = $('taught'), [x, y] = view.at(e.x, e.y), w = $('view').clientWidth; n.dataset.v = e.kind; n.innerHTML = `${icon('learn')}<span><small>Learned from ${esc(beastName(e.kind))}</small><b>${NOTES[e.trick]}</b></span>`;
   n.style.left = Math.max(140, Math.min(w - 140, x)) + 'px'; n.style.top = y + 34 + 'px'; n.hidden = false; n.classList.remove('go'); void n.offsetWidth; n.classList.add('go'); clearTimeout(n.off); n.off = setTimeout(() => { n.hidden = true; }, 4200);
 }
 // ---------- over the fight ----------
+let lined = 0; // when the line about what the hero does was last written
 const set = (n, t) => { if (n.textContent !== t) n.textContent = t; }, html = (n, t) => { if (n.was !== t) { n.was = t; n.innerHTML = t; } };
 // The painted picture of a talent, in places with room for its 48 pixels.
 const art = k => { const f = k === 'attack' ? Next.shoots(g) ? 'shoot' : g.hero.cls === 'gale' && 'cast' : SKILLS[k] && k; return f ? `<img class="pic" src="${picUrl('skill-' + f)}" width="48" height="48" alt="" data-art="${k}">` : icon(k); };
@@ -605,8 +609,8 @@ function hud() {
   if ($('skills').key !== key) { $('skills').key = key; $('skills').innerHTML = g.manual ? `<span class="pairs">${button(bound('l'), hint('l'))}${button(bound('r'), hint('r'))}<button class="ico" data-do="binds" aria-label="Change the skills on the mouse buttons">${icon('swap')}</button></span>` + list.map((k, i) => k ? button(k, hint('s' + (i + 1))) : '').join('') + button('dodge', hint('dodge')) + button('life', hint('life')) + button('spirit', hint('spirit')) + button('portal', hint('portal')) : ''; $('thumb').innerHTML = g.manual ? thumb() : ''; }
   if (g.manual) $('ready').hidden = true; else readyRow();
   if (g.manual || !inTown()) for (const n of document.querySelectorAll('.skill,.spell1')) { const k = n.dataset.cast, left = waitOf(k), full = left && (k === 'dodge' ? S.dodgeWait(g) : k === 'portal' ? TOWN.retry : S.skillFacts(g, k).cooldown); n.style.setProperty('--cd', full ? Math.min(100, 100 * left / full) + '%' : '0%'); set(n.querySelector(".cdn"), left ? left < 1 ? left.toFixed(1) : Math.ceil(left) : ''); if (DRINK[k]) { const c = k === 'life' ? h.flasks : h.vials || 0; set(n.querySelector('.have'), c); n.hidden = k === 'spirit' && !vialPlaces(); n.classList.toggle('poor', !c); } else n.classList.toggle('poor', !!SKILLS[k] && h.sp < S.cost(g, k)); Next.mark(n, g, k); }
-  if (!g.manual && g.tick % 5 === 0) {
-    const r = g.rules[h.rule], busy = run?.mons.some(m => m.wake && m.hp > 0);
+  if (!g.manual && (g.tick % 5 === 0 || Math.abs(g.tick - lined) >= 5)) { // at high speed a frame can step over every fifth moment
+    lined = g.tick; const r = g.rules[h.rule], busy = run?.mons.some(m => m.wake && m.hp > 0);
     html($('running'), g.puzzle?.hold ? doing('rules', 'Ready', 'Set the rules, then start the fight') : cast || h.act?.id === 'portal' ? doing('portal', 'Portal to town', 'Your hero needs supplies') : h.dead ? doing('hurt', 'Defeated', 'Getting back up') : h.rest ? doing('life', 'Resting', `Until life is ${g.restAt}%`) : !busy ? doing('chase', 'Looking for the next pack', 'No rule needed right now') : h.lesson && h.trick ? doing('learn', `Learned from ${beastName(h.lesson)}`, NOTES[h.trick]) : r ? doing(r.a, act(r.a) + (S.BEST[r.a] && (SKILLS[h.act?.id] || h.act?.id === 'basic') ? `: ${act(h.act.id === 'basic' ? 'attack' : h.act.id)}` : ''), `Rule ${h.rule + 1}: ${plain(r)}`) : doing('attack', 'Plain attack', 'No rule fits right now'));
   }
   if (tab === 'rules' && g.tick % 5 === 0) live();

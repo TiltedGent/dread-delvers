@@ -1681,6 +1681,7 @@ function autoHero(g) {
     // One on its way home is attacked like any other, unless the hero needs a rest first.
     if (h.hp >= s.maxHp * g.restAt / 100) list = leaving(g);
   }
+  if (!list.length) h.lesson = h.trick = null; // a learned rule is over once nobody is near
   if (!list.length) for (const [i, r] of g.rules.entries()) if (r.a === 'visit' && applies(g, r, null, 0)) { const t = sight(g, 60); if (t && walkTo(g, t, .5)) { h.rule = i; return; } } else if (r.a === 'aid' && applies(g, r, null, 0) && aid(g)) return; else if (r.a === 'town' && !h.act && applies(g, r, null, 0) && useful(g, r) && openPortal(g) && byRule(g, r)) { h.rule = i; h.errand = wantsBack(r); return; }
   const near1 = !list.length && loose(g); if (near1 && !h.act && walkTo(g, near1, .4)) return;
   if (!list.length) { // nobody near: catch your breath, then look for the next pack
@@ -1767,7 +1768,7 @@ const avoid = avoiding({ dist, open, move, stats, notice,
 function dodging(g) {
   const run = g.run; run.shun = null; if (!run.marks.length && !run.mons.some(m => ['charge', 'rush'].includes(m.act?.k))) return false;
   let list; const i = g.rules.findIndex(r => { if (r.a !== 'avoid' || !finished(r)) return false; list ||= foes(g); const t = choose(g, 'near', list); return applies(g, r, t, near(g, 3).filter(m => m.wake && sees(run, g.hero, m)).length); });
-  run.rolls = rollSet(g, i); if (i < 0 || !avoid.step(g, g.rules[i])) return false; run.walks = g.tick; g.hero.rule = i; run.backTo = null; return true;
+  run.rolls = rollSet(g, i); if (i < 0 || !avoid.step(g, g.rules[i])) return false; run.walks = g.tick; g.hero.rule = i; g.hero.lesson = g.hero.trick = null; run.backTo = null; return true;
 }
 // A click on a wall or outside the map means the closest floor the hero can reach.
 function manualWalk(g) {
