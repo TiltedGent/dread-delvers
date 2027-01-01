@@ -51,6 +51,9 @@ export const CONDITIONS = {
   kind: { t: 'Target is a', el: 'husk' },
   weakto: { t: 'Target is weak to', el: 'fire' },
   tell: { t: 'An enemy is about to', el: 'brute-slam' },
+  winding: { t: 'Target is charging a strong attack' },
+  strongs: { t: 'Enemies charging a strong attack close to me, at least', n: [1, 6, 1, 2, ''], r: [1, 8, 1, 5], op: 'over' },
+  ready: { t: 'The action of this rule is ready' },
   zone: { t: 'Zone is', el: '0' },
   route: { t: 'Route is', st: 'push' },
   edge: { t: 'Unexplored ground is within', n: [1, 12, 1, 4, 'paces'] },
@@ -67,7 +70,7 @@ export const STATES = {
 export const TARGETS = { near: 'nearest', weak: 'lowest life', strong: 'highest life', shooter: 'ranged first', packed: 'most surrounded', minion: 'followers first', leader: 'leader first', soon: 'dies soonest', late: 'takes longest to kill' };
 // How the rule "avoid hazards" uses the dodge. The usual way, walk or roll, has no entry.
 export const ROLL_USE = { walk: ['Walk only', 'Never dodges by itself, so it keeps attacking more. Waves and quick blows hit'], first: ['Dodge first', 'Keeps attacking and dodges at the last moment. Walks while the dodge is not ready'] };
-export const ACTIONS = { attack: 'Plain attack', best: 'Highest damage, any skill', best1: 'Highest damage, single target', bestn: 'Highest damage, AoE', chase: 'Run the target down without resting', flee: 'Run away and recover', gather: 'Round up more enemies', back: 'Step back to keep distance', town: 'Open a portal to town', aid: 'Give the mercenary a flask', visit: 'Go to the chest or shrine', roll: 'Dodge', avoid: 'Avoid hazards and area attacks' };
+export const ACTIONS = { attack: 'Plain attack', best: 'Highest damage, any skill', best1: 'Highest damage, single target', bestn: 'Highest damage, AoE', chase: 'Run the target down without resting', flee: 'Run away and recover', gather: 'Round up more enemies', back: 'Step back to keep distance', town: 'Open a portal to town', aid: 'Give the mercenary a flask', visit: 'Go to the chest or shrine', roll: 'Dodge', avoid: 'Avoid hazards and area attacks', stop: 'Attempt interrupt' };
 // How each class dodges.
 export const DODGES = { roll: ['Roll', 'Rolls out of the way.'], blink: ['Gust Step', 'Vanishes into the wind and lands a little farther away. It takes slightly longer to come back.'] };
 // Where a dodge set by a rule goes, seen from the attack or the target.

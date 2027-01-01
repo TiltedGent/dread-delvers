@@ -17,7 +17,7 @@ import { CLASSGEAR } from './class-gear-data.js'; import * as Kit from './class-
 import { bestow, rollFx, carried, special, mean, effectSays } from './effects.js'; export { special };
 import { hiredMean, hiredSpecial, hiredWorth } from './mercfx.js'; export { hiredSpecial };
 import { village, standing, SIZE, layout } from './maps.js';
-import { lessons, wide, LESSONS } from './lessons.js'; import { noteFall } from './falls.js';
+import { lessons, wide, LESSONS, charging, soonest } from './lessons.js'; import { noteFall } from './falls.js';
 import { avoiding } from './avoid.js';
 import { bests, BEST, kindOf } from './best.js'; export { BEST, kindOf };
 import { count, closeTally, freshTally, used, did } from './tally.js';
@@ -1564,7 +1564,7 @@ function boxedIn(run, p, foes, wide) {
 // floor with a way out. A horde that is deeper than the roll keeps it trapped.
 function breakOut(g) {
   const h = g.hero, run = g.run; if (h.roll > 0 || h.rollCd > g.tick || !cornered(g)) return false;
-  const asks = r => !!r && finished(r) && [r, ...(r.more || [])].some(c => c.c === 'cornered' && !c.not); if (g.rules.some(asks) && !asks(g.rules[h.rule])) return false; // the player's own plan for being cornered goes first
+  const asks = r => !!r && finished(r) && asked(r).some(c => c.c === 'cornered' && !c.not); if (g.rules.some(asks) && !asks(g.rules[h.rule])) return false; // the player's own plan for being cornered goes first
   const { ticks, far } = dodgeOf(g), v = far / ticks;
   const up = run.mons.filter(m => m.hp > 0 && m.wake && dist(m, h) < CORNER.foe + far); let best = null, most = 0;
   for (let i = 0; i < 24; i++) {
@@ -1582,16 +1582,30 @@ export function cornered(g, m) {
   memo.boxed = { t: g.tick, v }; return v;
 }
 // A rule still being written has a condition or an action missing. The hero passes over all of it, so half a rule never acts.
-export const finished = r => !!r.a && [r, ...(r.more || [])].every(c => !!CONDITIONS[c.c]);
+// A rule can also hold a check of its own. Its conditions come first. Then `in` holds the check, `a` says what to do when it is true, and `else` what to do when it isn't.
+export const asked = r => [r, ...(r.more || []), ...(r.in ? [r.in, ...(r.in.more || [])] : [])]; // every condition of a rule
+export const finished = r => !!r.a && asked(r).every(c => !!CONDITIONS[c.c]);
+// The rules one by one, as [place, rule]. One with a check stands for two that never hold together: the second has `no` and does what the first rule says under `else`. main: the action the check is about, of: the rule as written.
+const WHEN1 = ['c', 'n', 'el', 'mod', 'st', 'op', 'u', 'r', 'not', 'more', 'in', 'later'];
+function* lines(rules) {
+  for (const [i, r] of rules.entries()) if (!r.in) yield [i, r]; else { yield [i, { ...r, main: r.a, of: r }]; if (r.a && r.else?.a) { const o = { ...r.else, main: r.a, of: r, no: 1 }; for (const k of WHEN1) if (r[k] !== undefined) o[k] = r[k]; yield [i, o]; } }
+}
+const obey = (h, i, r) => { h.rule = i; h.other = r.no ? 1 : 0; };
+// The rule the hero follows right now, as the half of it that is being done, or undefined.
+export const ruleNow = g => { const r = g.rules[g.hero.rule]; return r?.in && g.hero.other && r.else?.a ? { ...r, ...r.else, main: r.a, no: 1 } : r; };
 // "And" ties conditions together first, "or" then separates the groups: a and b or c means (a and b) or c.
 function applies(g, r, t, close) {
   if (!finished(r) || r.later > g.hero.lvl || (r.cut && resting(g, r))) return false;
-  let all = holds(g, r, r, t, close);
-  for (const m of r.more || []) if (m.j === 'or') { if (all) return true; all = holds(g, m, r, t, close); } else all = all && holds(g, m, r, t, close);
+  if (!joint(g, r, r, t, close)) return false; if (!r.in) return true;
+  return !asked(r.in).some(c => unknown(g, c)) && joint(g, r.in, r, t, close) === !r.no; // what the hero can't know yet answers neither way
+}
+function joint(g, part, r, t, close) {
+  let all = holds(g, part, r, t, close);
+  for (const m of part.more || []) if (m.j === 'or') { if (all) return true; all = holds(g, m, r, t, close); } else all = all && holds(g, m, r, t, close);
   return all;
 }
 // Conditions about the target never hold without one, also not turned around with "is not".
-const ABOUT = ['far', 'immune', 'ranged', 'tough', 'hurt', 'quick', 'group', 'soaked', 'modded', 'ailing', 'resist', 'blow', 'style', 'speed', 'doing', 'pinned', 'kind', 'weakto', 'open', 'antlers'];
+const ABOUT = ['far', 'immune', 'ranged', 'tough', 'hurt', 'quick', 'group', 'soaked', 'modded', 'ailing', 'resist', 'blow', 'style', 'speed', 'doing', 'pinned', 'kind', 'weakto', 'open', 'antlers', 'winding'];
 // What the hero doesn't know yet can't be asked for either way: a modifier or an attack that is still locked.
 const unknown = (g, c) => c.c === 'modded' ? !traitKnown(g, c.mod, 'rule') : c.c === 'tell' && !(TELLS[c.el] && mastered(g, TELLS[c.el].kind));
 const holds = (g, c, rule, t, close) => (t || !ABOUT.includes(c.c)) && !unknown(g, c) && meets(g, c, rule, t, close) !== !!(c.not && !['always', 'dry'].includes(c.c));
@@ -1633,6 +1647,9 @@ function meets(g, r, rule, t, close) {
     case 'antlers': return r.st === 'broken' ? broken(t) : whole(t);
     case 'kind': return t.kind === r.el;
     case 'tell': return !!coming(g, r.el);
+    case 'winding': return charging(t);
+    case 'strongs': return past(near(g, r.r || 5).filter(charging).length);
+    case 'ready': return isReady(g, rule.main || rule.a, t);
     case 'weakto': return MONSTERS[t.kind].weak === r.el;
     case 'immune': return tough1(t, r.el);
     case 'ranged': return ['ranged', 'pool'].includes(MONSTERS[t.kind].ai);
@@ -1644,13 +1661,17 @@ function meets(g, r, rule, t, close) {
   }
   return true;
 }
+// Whether what a rule wants to do could start now: the wait is over, the spirit is enough and the weapon fits. How far away the target is doesn't matter, except for an interrupt, which has to arrive in time.
+const isReady = (g, a, t) => a === 'stop' ? !!taughtRules.answer(g, t) : a === 'roll' ? g.hero.rollCd <= g.tick : a === 'town' ? !sealed(g) : BEST[a] ? bestOf(g, a, t).some(id => id === 'basic' || ready(g, id)) : SKILLS[a] ? ready(g, a) && !(t && SKILLS[a].el && immune(t, SKILLS[a].el)) : true;
 // Whether a lasting skill is still working.
 function active(g, id, t) { const h = g.hero; if (CLASSGEAR && (id === 'roar' || id === 'dread') && K.calls(g)) return false; if (id === 'wings') return g.run.fields.some(f => f.k === 'wings'); return id === 'roar' ? h.buff >= TPS : id === 'dread' ? t?.weak > 0 : id === 'coat' ? h.coat > 0 : id === 'kite' || id === 'banner' ? g.run.fields.some(f => f.k === id) : false; }
-const NO_TARGET = ['town', 'flee', 'visit', 'aid', 'back', 'gather', 'roll', 'avoid'], explored = (run, p) => !!run.seen[(p.y | 0) * SIZE + (p.x | 0)];
+const NO_TARGET = ['town', 'flee', 'visit', 'aid', 'back', 'gather', 'roll', 'avoid', 'stop'], explored = (run, p) => !!run.seen[(p.y | 0) * SIZE + (p.x | 0)];
 // The enemies a rule may pick from: an attack can have a shortest and a longest distance, and a chase can keep to floor the hero has seen.
 // A rule about one kind of enemy looks for that kind, also behind others that are closer. With "or" it can't, since another part may be about anybody.
 const hunted = r => (r.more || []).some(c => c.j === 'or') ? [] : [r, ...(r.more || [])].filter(c => c.c === 'kind');
-const fits = (g, r, all) => { const only = hunted(r); return inRange(g, r, only.length ? all.filter(m => only.every(c => (c.el === m.kind) === !c.not)) : all); };
+const fits = (g, r, all) => { const only = hunted(r), l = inRange(g, r, only.length ? all.filter(m => only.every(c => (c.el === m.kind) === !c.not)) : all); if (!winds(r)) return l; const first = soonest(l); return first ? [first] : []; };
+// In the same way a rule about a strong attack, or one that interrupts, looks for whoever strikes first.
+const winds = r => r.a === 'stop' || (!(r.more || []).some(c => c.j === 'or') && [r, ...(r.more || [])].some(c => c.c === 'winding' && !c.not));
 const inRange = (g, r, list) => !NO_TARGET.includes(r.a) && (r.min || r.max || r.known) ? list.filter(m => { const d = dist(m, g.hero); return !(d < r.min) && !(d > r.max) && (!r.known || explored(g.run, m)); }) : list;
 function flee(g, known) {
   const { run, hero: h } = g; if (run.z === ZONES.length - 1) return false; // nowhere to run from the last boss
@@ -1677,7 +1698,7 @@ const best = bests({ knows: (g, id) => knowsSkill(g, id), skillDamage, duration,
 export const bestOf = (g, act, m = null) => best.rank(g, act, m).map(x => x.id);
 // The rules from the top. One for the highest damage stands for a rule with each such attack, the strongest first, so whatever can't be used now gives way to the next.
 function* inTurn(g, rules, list) {
-  for (const [i, r] of rules.entries()) if (!BEST[r.a]) yield [i, r]; else if (finished(r)) { const t = choose(g, r.t, fits(g, r, list), 'attack'); if (t) for (const id of best.order(g, r.a, t)) yield [i, { ...r, a: id === 'basic' ? 'attack' : id, src: r }]; }
+  for (const [i, r] of lines(rules)) if (!BEST[r.a]) yield [i, r]; else if (finished(r)) { const t = choose(g, r.t, fits(g, r, list), 'attack'); if (t) for (const id of best.order(g, r.a, t)) yield [i, { ...r, a: id === 'basic' ? 'attack' : id, src: r }]; }
 }
 function autoHero(g) {
   const h = g.hero, run = g.run, s = stats(g); let list = foes(g);
@@ -1687,12 +1708,12 @@ function autoHero(g) {
   if ((g.called || g.spree) && !list.length && !h.act && openPortal(g)) return; // spree: a trip to the gambler, asked for by autogamble.js
   if (!list.length) {
     // A target that ran out of reach can still be hunted, before the hero stops to rest.
-    const gone = [...awake(g), ...leaving(g)]; if (gone.length) for (const [i, r] of g.rules.entries()) { const t = choose(g, r.t, fits(g, r, gone), r.a); if (applies(g, r, t, 0)) { if (r.a === 'chase' && t) { h.rule = i; engage(g, t); return; } if (r.a === 'flee') break; } }
+    const gone = [...awake(g), ...leaving(g)]; if (gone.length) for (const [i, r] of lines(g.rules)) { const t = choose(g, r.t, fits(g, r, gone), r.a); if (applies(g, r, t, 0)) { if (r.a === 'chase' && t) { obey(h, i, r); engage(g, t); return; } if (r.a === 'flee') break; } }
     // One on its way home is attacked like any other, unless the hero needs a rest first.
     if (h.hp >= s.maxHp * g.restAt / 100) list = leaving(g);
   }
   if (!list.length) h.lesson = h.trick = null; // a learned rule is over once nobody is near
-  if (!list.length) for (const [i, r] of g.rules.entries()) if (r.a === 'visit' && applies(g, r, null, 0)) { const t = sight(g, 60); if (t && walkTo(g, t, .5)) { h.rule = i; return; } } else if (r.a === 'aid' && applies(g, r, null, 0) && aid(g)) return; else if (r.a === 'town' && !h.act && applies(g, r, null, 0) && useful(g, r) && openPortal(g) && byRule(g, r)) { h.rule = i; h.errand = wantsBack(r); return; }
+  if (!list.length) for (const [i, r] of lines(g.rules)) if (r.a === 'visit' && applies(g, r, null, 0)) { const t = sight(g, 60); if (t && walkTo(g, t, .5)) { obey(h, i, r); return; } } else if (r.a === 'aid' && applies(g, r, null, 0) && aid(g)) return; else if (r.a === 'town' && !h.act && applies(g, r, null, 0) && useful(g, r) && openPortal(g) && byRule(g, r)) { obey(h, i, r); h.errand = wantsBack(r); return; }
   const near1 = !list.length && loose(g); if (near1 && !h.act && walkTo(g, near1, .4)) return;
   if (!list.length) { // nobody near: catch your breath, then look for the next pack
     if (h.hp < s.maxHp * g.restAt / 100) { h.rest = 1; return; }
@@ -1704,8 +1725,8 @@ function autoHero(g) {
   const close = near(g, 3).filter(m => m.wake && sees(run, h, m)).length;
   h.rule = -1; h.lesson = h.trick = null; if (!saving(g, list, close) && taughtRules.act(g, list)) return;
   for (const [i, r] of inTurn(g, g.run.trial ? Trial.rulesOf(g) : g.rules, list)) {
-    h.rule = i;
-    if (r.a === 'avoid') continue; // see dodging: it acts at once, wherever it stands in the list
+    obey(h, i, r);
+    if (r.a === 'avoid' || r.a === 'stop') continue; // see atOnce: they act at once, wherever they stand in the list
     const act = r.a, t = choose(g, r.t, fits(g, r, list), r.a), d = t ? dist(h, t) : 0;
     if ((!t && !NO_TARGET.includes(act)) || !applies(g, r, t, close)) continue;
     if (act === 'town') { if (useful(g, r) && openPortal(g) && byRule(g, r) && (h.errand = wantsBack(r), true)) return; continue; }
@@ -1739,7 +1760,7 @@ function autoHero(g) {
   h.rule = -1; const t = choose(g, 'near', list), b = taughtRules.better(g, 'basic', t); if (b) begin(g, b, t); else engage(g, t);
 }
 // Whether a rule that saves somebody wants its turn now: run away, go to town, help the mercenary up. Learned rules never go before these.
-const SAVES = ['flee', 'town', 'aid'], saving = (g, list, close) => !g.run.trial && g.rules.some(r => SAVES.includes(r.a) && applies(g, r, choose(g, r.t, fits(g, r, list), r.a), close) && (r.a !== 'town' || (!sealed(g) && useful(g, r))));
+const SAVES = ['flee', 'town', 'aid'], saving = (g, list, close) => !g.run.trial && [...lines(g.rules)].some(([, r]) => SAVES.includes(r.a) && applies(g, r, choose(g, r.t, fits(g, r, list), r.a), close) && (r.a !== 'town' || (!sealed(g) && useful(g, r))));
 // Whether something that lies on the ground, or stands there, would do any good now.
 const worthIt = (g, act, t) => (CLASSGEAR ? K.worth(g, act, t) : null) ?? (TURNS ? W.worth(g, act, t) : null) ?? (!RANGED || R.worth(g, act, t));
 const armsReach = (g, t) => thrown(g) ? thrown(g).range + t.r - .3 : 1.4 + stats(g).reach + t.r;
@@ -1762,23 +1783,32 @@ function engage(g, t) { if (!Trial.plain(g)) return waitFor(g, t); const h = g.h
 // In a trial without the plain attack the hero stays close enough for its next skill, and away from whoever hits it meanwhile.
 function waitFor(g, t) { const h = g.hero, d = dist(h, t); h.tgt = t.id; const free = flies(g.run, h, t, 14); if (d > 5.5 || !free) walkTo(g, t, free ? 4.5 : .1); else if (d < 3.5) stepBack(g); }
 function basic(g, t) { const h = g.hero; h.horn = aims(g, t); face(h, t); const len = duration(g, 'basic'); h.act = { id: 'basic', t: 0, len, at: Math.floor(len * .5), tgt: t.id }; if (RANGED) h.nock = 0; used(g, 'basic'); emit(g, { k: 'cast', id: 'basic' }); }
-// ---------- hazards on the ground ----------
+// ---------- what acts at once ----------
 // The rule "avoid hazards" acts at once, whatever its place among the rules, as long as its conditions hold. The hero sees a blow coming as often as for its rolls, up to the usual limit.
 // What a marked blow would cost the hero, as a share of its life.
 const blowShare = (g, k) => { const s = stats(g); return (k.el === 'phys' ? k.dmg * armoured(s, 1, k.dmg) : k.dmg * (1 - s['r' + k.el] / 100) * (1 - s.wel / 100)) / s.maxHp; };
 // How the hero uses its dodge by itself: the setting of the rule "avoid hazards" that holds now, or else of the first one. way: walk (never rolls), first (rolls before it walks), or neither. size: the least share of life a hit must cost.
-const rollSet = (g, i) => { const r = g.rules[i] || g.rules.find(r => r.a === 'avoid') || {}; return { way: r.way, size: (r.size ?? dodgeWays(g).size) / 100 }; };
-const worthRoll = (g, k) => { const o = g.run.rolls || rollSet(g, -1); return o.way !== 'walk' && (!o.size || !!k.net || blowShare(g, k) >= o.size); };
+const rollSet = (g, r = [...lines(g.rules)].find(([, r]) => r.a === 'avoid')?.[1] || {}) => { return { way: r.way, size: (r.size ?? dodgeWays(g).size) / 100 }; };
+const worthRoll = (g, k) => { const o = g.run.rolls || rollSet(g); return o.way !== 'walk' && (!o.size || !!k.net || blowShare(g, k) >= o.size); };
 const avoid = avoiding({ dist, open, move, stats, notice,
   waits: (g, k) => g.run.rolls?.way === 'first' && g.hero.rollCd <= g.tick && worthRoll(g, k), pace: g => stats(g).speed * slowed(g) / TPS,
   seen: (g, src, o) => o.luck * 100 < LORE.react + (100 * dodgeWays(g).most - LORE.react) * practice(g, src),
   blow: blowShare,
   wanted: g => { const t = g.run.mons.find(m => m.id === (g.hero.act?.tgt || g.hero.tgt) && m.hp > 0); return t && { x: t.x, y: t.y, reach: Math.max(armsReach(g, t), g.hero.act && SKILLS[g.hero.act.id]?.range || 0) - .2 }; },
   near: (g, p) => g.run.mons.reduce((n, m) => n + (m.hp > 0 && m.wake && dist(m, p) < .9 + m.r ? 1 : 0), 0) });
-function dodging(g) {
-  const run = g.run; run.shun = null; if (!run.marks.length && !run.mons.some(m => ['charge', 'rush'].includes(m.act?.k))) return false;
-  let list; const i = g.rules.findIndex(r => { if (r.a !== 'avoid' || !finished(r)) return false; list ||= foes(g); const t = choose(g, 'near', list); return applies(g, r, t, near(g, 3).filter(m => m.wake && sees(run, g.hero, m)).length); });
-  run.rolls = rollSet(g, i); if (i < 0 || !avoid.step(g, g.rules[i])) return false; run.walks = g.tick; g.hero.rule = i; g.hero.lesson = g.hero.trick = null; run.backTo = null; return true;
+// Learned interrupts and the player's own do the same. Both wait for the rules that save the hero, and for a blow that hasn't landed yet.
+function atOnce(g) {
+  const run = g.run, h = g.hero; taughtRules.settle(g); run.shun = null; if (!run.marks.length && !run.mons.some(m => charging(m) || m.act?.k === 'charge')) return false;
+  let list, close, safe; const all = [...lines(g.rules)], see = () => { if (!list) { list = foes(g); close = near(g, 3).filter(m => m.wake && sees(run, h, m)).length; } return list; };
+  const holds1 = r => { see(); const t = choose(g, 'near', r.a === 'avoid' && !winds(r) && !hunted(r).length ? list : fits(g, r, list)); return applies(g, r, t, close) && { t }; };
+  const at = all.findIndex(([, r]) => r.a === 'avoid' && finished(r) && holds1(r)), mine = all[at]?.[1]; run.rolls = rollSet(g, mine);
+  const stop = (r, i) => {
+    if (h.roll > 0 || (h.act && (h.act.t <= h.act.at || ['portal', 'spin', 'lunge', 'step'].includes(h.act.id)))) return false; const on = holds1(r); if (!on?.t || (safe ??= !saving(g, list, close)) === false) return false;
+    const was = h.act; h.act = null; if (!taughtRules.interrupt(g, on.t)) { h.act = was; return false; } obey(h, i, r); h.lesson = h.trick = null; if (r.taught) { h.lesson = r.taught; h.trick = 'stop'; } return true;
+  };
+  for (const r of taughtRules.lines(g)) if (r.a === 'stop') { if (stop(r, -1)) return true; } else if (holds1(r) && avoid.step(g, { a: 'avoid', skip: mine?.skip, only: k => taughtRules.about(k) === r.taught })) { obey(h, -1, r); h.lesson = r.taught; h.trick = 'away'; taughtRules.left(g, r.taught); run.walks = g.tick; run.backTo = null; return true; }
+  for (const [n, [i, r]] of all.entries()) if (r.a === 'stop' && finished(r)) { if (stop(r, i)) return true; } else if (n === at) { if (!avoid.step(g, r)) continue; run.walks = g.tick; obey(h, i, r); h.lesson = h.trick = null; run.backTo = null; return true; }
+  return false;
 }
 // A click on a wall or outside the map means the closest floor the hero can reach.
 function manualWalk(g) {
@@ -1886,7 +1916,7 @@ function hurt(g, n, el, src, marked, ail, land = 1, cut = 1, plate = 1, foe = nu
 function fall(g, src, marked0) {
   const h = g.hero, run = g.run, since = g.tick - 10 * TPS, by = {}, el = {}; let sum = 0, marked = 0;
   for (const [t, who, e, n, m] of run.hurt) if (t >= since) { by[who] = (by[who] || 0) + n; el[e] = (el[e] || 0) + n; sum += n; if (m) marked += n; }
-  const ran = g.manual ? null : g.rules[h.rule] ? { i: h.rule, ...g.rules[h.rule] } : { i: -1 };
+  const ran = g.manual ? null : g.rules[h.rule] ? { i: h.rule, ...ruleNow(g) } : { i: -1 };
   const top = Object.entries(el).sort((a, b) => b[1] - a[1])[0], boss = run.mons.find(m => bossy(m)), tips = [];
   if (h.skillPts + h.attrPts > 0) tips.push(`Spend your ${h.skillPts + h.attrPts} unused points.`);
   if (g.bag.some(i => i.hid)) tips.push('Reveal the unidentified items in your bag. One may be an upgrade.');
@@ -2135,7 +2165,7 @@ function startDodge(g, far = dodgeOf(g).far) {
 }
 // ---------- casts that are broken off ----------
 // A dodge breaks off a slow cast, and damage a portal. A rule can say what then: try again some times, rest for a while, or stop when badly hurt. A rule at rest lets the ones below it have their turn.
-const slowCast = id => id === 'spin' || (!!SKILLS[id] && !SKILLS[id].passive && id !== 'step' && (isSpell(id) || SKILLS[id].tree === 'Voice')), cutKey = r => JSON.stringify(r.src || r);
+const slowCast = id => id === 'spin' || (!!SKILLS[id] && !SKILLS[id].passive && id !== 'step' && (isSpell(id) || SKILLS[id].tree === 'Voice')), cutKey = r => JSON.stringify(r.of || r.src?.of || r.src || r);
 export { CUT };
 export const canBreak = r => r?.a === 'town' || slowCast(r?.a);
 function cutOff(g) {
@@ -2160,7 +2190,7 @@ function autoRoll(g, x, y, far) {
 }
 // ---------- rolls set by a rule ----------
 const SHOTS = { ...SHOTS3, sexton: 'sexton-bone', marrow: 'marrow-arrow', emberwisp: 'emberwisp-spark', cinder: 'cinder-fire', thorn: 'thorn-arrow', wisp: 'wisp-spark', witch: 'witch-hex' }, CLAWS = { ...CLAWS3, hullback: 'hullback-pinch', netter: 'netter-hook', silt: 'silt-bite', bonehusk: 'bonehusk-claw', ladler: 'ladler-shove', brute: 'brute-cuff', husk: 'husk-claw', gnaw: 'gnaw-bite', drowned: 'drowned-claw', ember: 'ember-bite' };
-const tellOf = r => [r, ...(r.more || [])].find(c => c.c === 'tell' && !c.not);
+const tellOf = r => (r.no ? [r, ...(r.more || [])] : asked(r)).find(c => c.c === 'tell' && !c.not);
 // One throw for each attack decides whether the hero sees it coming, so a rule never makes it safe. Practice in dodging that attack helps up to the usual limit.
 function noticed(g, id, o) { o.seen ??= rnd(g.rng.fight) * 100 < LORE.react + (100 * dodgeWays(g).most - LORE.react) * practice(g, TELLS[id].src || MONSTERS[TELLS[id].kind].name); return o.seen; }
 // The first attack of this sort that would reach the hero, where it comes from and how many moments are left. Only for kinds the player has mastered.
@@ -2175,9 +2205,9 @@ function coming(g, id) {
 // A rule that waits for an attack acts at once, whatever the hero is doing, as late as still works. It shares the wait between rolls with every other roll.
 function answer(g) {
   const h = g.hero; if (h.dead || h.roll > 0 || h.rollCd > g.tick || g.town) return;
-  let list; for (const [i, r] of g.rules.entries()) {
+  let list; for (const [i, r] of lines(g.rules)) {
     const c = r.a === 'roll' && finished(r) && tellOf(r), at = c && coming(g, c.el); if (!at || at.left > 5) continue;
-    list ||= foes(g); const t = choose(g, r.t, fits(g, r, list), r.a); if (applies(g, r, t, near(g, 3).filter(m => m.wake && sees(g.run, h, m)).length) && rollBy(g, r, at)) { h.rule = i; return; }
+    list ||= foes(g); const t = choose(g, r.t, fits(g, r, list), r.a); if (applies(g, r, t, near(g, 3).filter(m => m.wake && sees(g.run, h, m)).length) && rollBy(g, r, at)) { obey(h, i, r); return; }
   }
 }
 // Rolls away from a spot, past it or up to it, bending around walls. Away from a charge is out of its line, and a wave can only be escaped by rolling into it. Past somebody only where the roll ends behind them, otherwise away.
@@ -2415,10 +2445,10 @@ function turn(g) {
   reflow(g);
   if (h.roll > 0) { h.roll--; move(run, h, h.fx * h.rollV, h.fy * h.rollV, .3); }
   if (g.manual) run.log.hand++;
-  if (g.manual) manualHero(g); else if (run.over && run.out) { h.act = null; walkTo(g, run.out, .2); } else if (!dodging(g)) { if (h.act) taughtRules.hurry(g, () => foes(g)); else autoHero(g); }
+  if (g.manual) manualHero(g); else if (run.over && run.out) { h.act = null; walkTo(g, run.out, .2); } else if (!atOnce(g)) { if (h.act) taughtRules.hurry(g, () => foes(g)); else autoHero(g); }
   if (g.run !== run) return false; // it moved on to the next zone
   // Somebody woke up during a trip that should wait for a quiet moment: fight first and try again later.
-  if (!g.manual && h.errand && h.act?.id === 'portal' && !(g.rules[h.rule] && applies(g, g.rules[h.rule], null, near(g, 3).filter(m => m.wake).length))) { h.act = null; h.errand = false; }
+  if (!g.manual && h.errand && h.act?.id === 'portal' && !(g.rules[h.rule] && applies(g, ruleNow(g), null, near(g, 3).filter(m => m.wake).length))) { h.act = null; h.errand = false; }
   if (h.act && h.roll <= 0) actStep(g);
   if (g.manual && gates(g)) return false;
   visitStep(g);
@@ -2612,11 +2642,11 @@ export function summary(g) { return { lvl: g.hero.lvl, kills: g.kills, gold: g.g
 // Where the rules and the flask settings act on the life and spirit bars: { at: percent, from: 'rule' | 'flask' | 'rest', i: the rule's place, a: its action }.
 export function barMarks(g) {
   const at = (c, all) => c.u === 'flat' ? Math.min(100, c.n / all * 100) : c.n, out = { life: [{ at: g.flaskAt, from: 'flask' }, { at: g.restAt, from: 'rest' }], spirit: [{ at: g.vialAt, from: 'flask' }] };
-  for (const [i, r] of g.rules.entries()) if (finished(r)) for (const c of [r, ...(r.more || [])]) if (c.c === 'life' || c.c === 'dry') out.life.push({ at: at(c, stats(g).maxHp), from: 'rule', i, a: r.a }); else if (c.c === 'spirit') out.spirit.push({ at: at(c, stats(g).maxSp), from: 'rule', i, a: r.a });
+  for (const [i, r] of g.rules.entries()) if (finished(r)) for (const c of asked(r)) if (c.c === 'life' || c.c === 'dry') out.life.push({ at: at(c, stats(g).maxHp), from: 'rule', i, a: r.a }); else if (c.c === 'spirit') out.spirit.push({ at: at(c, stats(g).maxSp), from: 'rule', i, a: r.a });
   for (const k in out) out[k] = out[k].filter(m => m.at > 0).sort((a, b) => a.at - b.at); return out;
 }
 // Which conditions of a rule are true right now, one answer for each part, for the rule editor.
-export function checkRule(g, r) { if (!g.run || g.hero.dead) return null; const list = foes(g), t = list.length ? choose(g, r.t, fits(g, r, list), r.a) : null, close = near(g, 3).filter(m => m.wake && sees(g.run, g.hero, m)).length; return [r, ...(r.more || [])].map(c => !!CONDITIONS[c.c] && !!holds(g, c, r, t, close)); }
+export function checkRule(g, r) { if (!g.run || g.hero.dead) return null; const list = foes(g), t = list.length ? choose(g, r.t, fits(g, r, list), r.a) : null, close = near(g, 3).filter(m => m.wake && sees(g.run, g.hero, m)).length; return asked(r).map(c => !!CONDITIONS[c.c] && !!holds(g, c, r, t, close)); }
 
 // What the replay features borrow from here.
 // A rift, a map and a trial each end the other two.

@@ -41,6 +41,7 @@ export function joined(r, one) {
 }
 export function fightRule(r, cls) {
   const out = obj(r) && joined(r, when); if (!out) return null; const skill = own(SKILLS, r.a) && SKILLS[r.a].hero === cls && !SKILLS[r.a].passive; if (!skill && !own(ACTIONS, r.a)) return null;
+  if (r.in !== undefined) { const c = obj(r.in) && joined(r.in, when), can = k => own(ACTIONS, k) || (own(SKILLS, k) && SKILLS[k].hero === cls && !SKILLS[k].passive); if (!c) return null; out.in = c; if (r.else !== undefined) { if (!obj(r.else) || !can(r.else.a)) return null; out.else = { a: r.else.a, t: own(TARGETS, r.else.t) ? r.else.t : 'near' }; } }
   out.a = r.a; out.t = own(TARGETS, r.t) ? r.t : 'near'; if ([0, 1, 2].includes(r.as)) out.as = r.as;
   for (const [k, hi] of [['min', 12], ['max', 12], ['step', 12]]) if (r[k] !== undefined) { const n = num(r[k], 0, hi, 0); if (n > 0) out[k] = n; }
   if (r.known === true) out.known = true; if (own(ROLLS, r.dir)) out.dir = r.dir;

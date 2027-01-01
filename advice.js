@@ -21,9 +21,10 @@ const fromWhen = (c, op) => ({ if: c.c, ...((c.mod ?? c.st ?? c.el) === undefine
 export function fromRule(kind, r) {
   const say = c => fromWhen(c, c.n === undefined || (c.c === 'speed' && !['over', 'under'].includes(c.st)) ? undefined : kind === 'fight' ? S.signOf(c) : G.signOf(kind, c)); // the sign is always written out, so a rule without one and the same rule with it count as equal
   const out = { do: r.a, ...(kind === 'fight' && r.t && (r.t !== 'near' || !AIMLESS(r.a)) ? { target: r.t } : {}), when: [say(r), ...(r.more || []).map(m => ({ ...(m.j === 'or' ? { or: true } : {}), ...say(m) }))] };
+  if (kind === 'fight' && r.in) { out.check = [say(r.in), ...(r.in.more || []).map(m => ({ ...(m.j === 'or' ? { or: true } : {}), ...say(m) }))]; if (r.else?.a) out.otherwise = { do: r.else.a, ...(r.else.t && (r.else.t !== 'near' || !AIMLESS(r.else.a)) ? { target: r.else.t } : {}) }; }
   if (kind === 'fight') for (const [k, name] of PAIRS) if (r[k] !== undefined && r[k] !== false) out[name] = r[k]; return out;
 }
-export const AIMLESS = a => ['flee', 'gather', 'town', 'back', 'roll', 'aid', 'visit', 'avoid'].includes(a) || ['self', 'around', 'away'].includes(SKILLS[a]?.aim);
+export const AIMLESS = a => ['flee', 'gather', 'town', 'back', 'roll', 'aid', 'visit', 'avoid', 'stop'].includes(a) || ['self', 'around', 'away'].includes(SKILLS[a]?.aim);
 const SIGNS = ['>', '<', '=', '!=', '<=', '>='], named = v => plainText(String(typeof v === 'object' ? 'something else' : v), 30);
 const number = v => typeof v === 'number' ? v : typeof v === 'string' && /^\s*[+-]?\d{1,7}(\.\d{1,4})?\s*%?\s*$/.test(v) ? parseFloat(v) : NaN;
 // Reads one condition into the game's form, or throws the words that say what is wrong. The check in share.js still follows.
@@ -41,6 +42,10 @@ export function toRule(kind, x, cls) {
   if (!list?.length) throw 'a rule without a condition'; if (list.length > MAX_JOINED) throw `more than ${MAX_JOINED} conditions in one rule`; if (!own(kind === 'fight' ? { ...ACTIONS, ...SKILLS } : G.DEED[kind], x.do)) throw `the unknown action “${named(x.do)}”`;
   if (kind === 'fight' && SKILLS[x.do] && (SKILLS[x.do].hero !== cls || SKILLS[x.do].passive)) throw `${SKILLS[x.do].name}, which ${HERO_TEXT[cls].name} can't use in a rule`;
   const [first, ...more] = list.map(w => toWhen(kind, w)), r = { ...first, a: x.do }; if (more.length) r.more = more.map((c, i) => ({ j: list[i + 1].or === true ? 'or' : 'and', ...c }));
+  if (kind === 'fight' && x.check !== undefined && x.check !== null) {
+    const l = Array.isArray(x.check) ? x.check : [x.check]; if (!l.length) throw 'a “check” without a condition'; if (l.length > MAX_JOINED) throw `more than ${MAX_JOINED} conditions in one “check”`; const [a, ...b] = l.map(w => toWhen(kind, w)); r.in = a; if (b.length) a.more = b.map((c, i) => ({ j: l[i + 1].or === true ? 'or' : 'and', ...c }));
+    const o = typeof x.otherwise === 'string' ? { do: x.otherwise } : x.otherwise; if (o !== undefined && o !== null) { if (!obj(o) || !own({ ...ACTIONS, ...SKILLS }, o.do)) throw `the unknown action “${named(o?.do)}” under “otherwise”`; if (o.target !== undefined && o.target !== null && !own(TARGETS, o.target)) throw `the unknown target “${named(o.target)}”`; r.else = { a: o.do, t: o.target ?? 'near' }; }
+  } else if (kind === 'fight' && x.otherwise !== undefined && x.otherwise !== null) throw 'an “otherwise” without a “check”';
   if (kind === 'fight') {
     r.t = 'near'; if (x.target !== undefined && x.target !== null) { if (!own(TARGETS, x.target)) throw `the unknown target “${named(x.target)}”`; r.t = x.target; }
     for (const [k, name] of PAIRS) if (x[name] !== undefined && x[name] !== null) r[k] = ['min', 'max', 'step'].includes(k) ? number(x[name]) : x[name];
@@ -128,7 +133,7 @@ export function compare(kind, old, list) {
 }
 // What keeps a suggested rule from working yet because the hero doesn't know the enemy well enough, in words, or ''.
 export function locked(g, r) {
-  for (const c of [r, ...(r.more || [])]) { if (c.c === 'tell' && !S.mastered(g, TELLS[c.el].kind)) return `Waits until you know the ${MONSTERS[TELLS[c.el].kind].name.replace(/^The /, '')} better`; if (c.c === 'modded' && !S.traitKnown(g, c.mod, 'rule')) return `Waits until you have beaten more enemies that are ${MODS[c.mod].name}`; } return '';
+  for (const c of S.asked(r)) { if (c.c === 'tell' && !S.mastered(g, TELLS[c.el].kind)) return `Waits until you know the ${MONSTERS[TELLS[c.el].kind].name.replace(/^The /, '')} better`; if (c.c === 'modded' && !S.traitKnown(g, c.mod, 'rule')) return `Waits until you have beaten more enemies that are ${MODS[c.mod].name}`; } return '';
 }
 
 // The same for a talent not learned yet and a place not open yet.
@@ -194,6 +199,7 @@ ${JSON.stringify(example, null, 1)}
 - fight.rules replaces my whole list of fight rules, so repeat the ones I should keep, in order. Leave "fight", ${led ? '"route", ' : ''}"loot_add" or "equip" out if nothing changes there. Give each new rule a short "why".
 - The hero reads fight rules from the top about 20 times a second and does the first one that fits and can be done now. Melee attacks walk the hero up to the target; ranged and area skills are skipped while out of range. If no rule fits, the hero walks up and uses the plain attack. I have ${slots} places for fight rules${slots < MAX_RULES ? `, and ${MAX_RULES} at higher levels` : ''}.
 - Conditions in "when" are joined by "and". A condition with "or": true starts a new group, so the example means (life < 30 and no flasks) or (life < 15). "not": true turns a condition around, except always and dry. At most ${MAX_JOINED} in one rule.
+- A fight rule can hold one check inside it: "check" is a list of conditions like "when", and "otherwise" an action like {"do": "avoid", "target": "near"}. When "when" holds and "check" too, the hero does "do". When "when" holds and "check" doesn't, it does "otherwise", or goes on with the next rule if that is left out. "ready" in a check asks whether the action under "do" can be used now. For example: stop a target that is "winding" if "ready", otherwise avoid.
 - loot_add adds rules that keep items. My own list may also use "ask" (keep and tell me) and "sell", but advice can't add those. Advice can't sell, buy, trade or delete anything.
 - equip replaces my list of equip rules.${led ? `
 - route replaces my list of route rules, which choose the next zone after every visit. The first rule that is not resting, whose "when" holds and that has somewhere to go is in use until its "until" is reached. Then it rests. When no rule is left, all wake and the list starts again. If none fits, the hero pushes on. At most ${Road.MOST.rules} rules with ${Road.MOST.joined} conditions each.` : ''}

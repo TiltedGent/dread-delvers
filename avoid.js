@@ -22,7 +22,7 @@ export const HAZARDS = {
   } : {}),
   ...(MONSTERS.stag ? Object.fromEntries(['stag-rake', 'stag-icicle', 'stag-hour', 'stag-leap', 'stag-kick', 'stag-stamp'].map(id => [id, { group: 'stag', from: 'stag' }])) : {}),
 };
-export const hazardName = id => HAZARDS[id].name || TELLS[id]?.src || id;
+export const hazardName = id => HAZARDS[id]?.name || TELLS[id]?.src || id;
 export const hazardOf = k => Object.keys(HAZARDS).find(id => (HAZARDS[id].by || [id]).some(n => n === k.tell || n === k.name || n === k.src)) || null;
 // Those the player can meet in the zones there are.
 const met = kind => !!MONSTERS[kind] && ZONES.some(z => z.mons.includes(kind));
@@ -32,7 +32,7 @@ export function avoiding({ dist, open, move, stats, pace, notice, seen, blow, wa
   const inside = (p, o, more = 0) => o.line ? Math.abs((p.x - o.x) * o.dy - (p.y - o.y) * o.dx) < o.r + more && (p.x - o.x) * o.dx + (p.y - o.y) * o.dy > 0 : dist(p, o) < o.r + more;
   // What the hero has noticed around it. Whether it notices a blow in time is one throw, shared with the roll. Ground that stays is plain to see after a moment.
   function dangers(g, r) {
-    const run = g.run, h = g.hero, out = [], skip = r.skip || [], off = k => { const id = hazardOf(k); return !!id && skip.includes(id); };
+    const run = g.run, h = g.hero, out = [], skip = r.skip || [], off = k => { const id = hazardOf(k); return (!!id && skip.includes(id)) || (!!r.only && !r.only(k)); };
     const spot = (k, src) => { notice(g, src, k); if (!seen(g, src, k)) return false; k.late = Math.min(k.late, -4); return true; }; // noticed, so the roll is ready too if walking takes too long
     for (const k of run.marks) {
       if (k.kind === 'line' || k.gone || off(k)) continue; const src = k.name || k.src, lies = k.stay && k.t > k.wait;
@@ -41,7 +41,7 @@ export function avoiding({ dist, open, move, stats, pace, notice, seen, blow, wa
       if (blow(g, k) < AVOID.least * (k.stay ? .5 : 1)) continue;
       if (dist(k, h) < k.r + 6) out.push({ x: k.x, y: k.y, r: k.r + .25, left: lies ? 0 : k.wait - k.t, stay: !!k.stay, hit: blow(g, k), roll: !k.stay && waits(g, k) });
     }
-    for (const m of run.mons) if (m.hp > 0 && !m.act?.hit && (m.act?.k === 'rush' || m.act?.how === 'rush') && !skip.includes('hull-rush') && spot(m.act, 'Hull rush')) { const along = (h.x - m.x) * m.act.x + (h.y - m.y) * m.act.y; if (along < 9) out.push({ line: 1, x: m.x, y: m.y, dx: m.act.x, dy: m.act.y, r: 1.25, left: (m.act.k === 'strong' ? m.act.at - m.act.t : 0) + Math.max(0, (along - 1) / (11 / TPS)), hit: 1 }); }
+    for (const m of run.mons) if (m.hp > 0 && !m.act?.hit && (m.act?.k === 'rush' || m.act?.how === 'rush') && !skip.includes('hull-rush') && !(r.only && !r.only(m)) && spot(m.act, 'Hull rush')) { const along = (h.x - m.x) * m.act.x + (h.y - m.y) * m.act.y; if (along < 9) out.push({ line: 1, x: m.x, y: m.y, dx: m.act.x, dy: m.act.y, r: 1.25, left: (m.act.k === 'strong' ? m.act.at - m.act.t : 0) + Math.max(0, (along - 1) / (11 / TPS)), hit: 1 }); }
     return out;
   }
   // The closest way out on foot: a straight line over open floor, away from everybody and close to whoever the hero is fighting.

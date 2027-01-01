@@ -4,11 +4,19 @@
 //   stop: stun, freeze or finish it while its strong attack winds up. gap: stand between the arrows of a fan. roll: roll to where the hero can go on fighting.
 import { SKILLS, MONSTERS, DODGE, TELLS, TPS } from './content.js';
 import { flowOf } from './sluice.js';
+import { hazardName } from './avoid.js';
 // better: how much more the other attack must do. spare: the part of the spirit that is kept for the rules. clear: paces from an arrow's line. quiet: seconds before the same enemy is announced again, apart: before any other is.
 // blow: the part of its life an attack must take to break off what an enemy is winding up. reel: seconds it reels afterwards. again: seconds before the same enemy can be broken off like that again.
-export const TEACH = { better: 1.35, spare: .3, clear: .68, quiet: 45, apart: 8, blow: .12, reel: .7, again: 6, lee: .8, walk: 2.5 };
+export const TEACH = { better: 1.35, spare: .3, clear: .68, quiet: 45, apart: 8, blow: .12, reel: .7, again: 6, lee: .8, walk: 2.5,
+  near: 6, paces: 3, strongs: 2, round: 5 }; // near: the most enemies within `paces` for an interrupt, strongs: the most that charge a strong attack within `round`
 const STOP = ['brute', 'hullback', 'sexton', 'drifthound', 'piper', 'gravebound', 'husk', 'gnaw', 'ember', 'silt', 'snowgnaw', 'drowned', 'bonehusk', 'palehusk', 'netter', 'thorn', 'cinder', 'wisp', 'emberwisp', 'rimearcher'];
 const TRICKS = { ...Object.fromEntries(STOP.map(k => [k, ['stop']])), marrow: ['gap'], hangfrost: ['gap'], toll: ['lee', 'roll'] };
+export const charging = m => m.hp > 0 && (m.act?.k === 'strong' || m.act?.k === 'rush');
+// The one whose strong attack lands first.
+export const soonest = list => { let b = null, soon = 1e9; for (const m of list) if (charging(m) && !(m.stun > 0)) { const left = m.act.at - m.act.t; if (left < soon) { soon = left; b = m; } } return b; };
+// A learned interrupt is a rule like those of the player, so everybody can read it, copy it and change the copy.
+export const lessonRule = kind => ({ c: 'kind', el: kind, more: [{ j: 'and', c: 'winding' }],
+  in: { c: 'ready', more: [{ j: 'and', c: 'crowd', n: TEACH.near, op: '<=', r: TEACH.paces }, { j: 'and', c: 'strongs', n: TEACH.strongs, op: '<=', r: TEACH.round }] }, a: 'stop', t: 'near', else: { a: 'avoid', t: 'near' } });
 export const LESSONS = Object.fromEntries(Object.entries(TRICKS).filter(([k]) => MONSTERS[k]));
 // Whether an attack hits several enemies at once.
 export const wide = id => ['arc', 'fan', 'topple'].includes(id) || ['around', 'point', 'sparks'].includes(SKILLS[id]?.aim);
@@ -46,13 +54,19 @@ export function lessons({ knows, ready, reach, begin, near, dist, sees, flies, c
   // A leap counts too where an attack only has to arrive in time.
   const arrives = (g, id, t) => SKILLS[id].aim === 'leap' ? ready(g, id) && dist(g.hero, t) > 2 && dist(g.hero, t) < SKILLS[id].range && clear(g.run, g.hero, t) : usable(g, id, t), all = g => g.hero.skills.lunge > 0 ? [...own(g), 'lunge'] : own(g);
   const frozen = (g, id, t) => SKILLS[id].el === 'cold' && t.wet > 0 && !t.rank && !(t.thaw > g.tick);
-  function stop(g, list) {
-    const h = g.hero; let b = null, soon = 1e9; for (const m of list) if (can(g, m, 'stop') && !bossy(m) && !(m.stun > 0) && (m.act?.k === 'strong' || m.act?.k === 'rush')) { const left = m.act.at - m.act.t; if (left < soon) { soon = left; b = m; } } if (!b) return false;
-    let id = null, how = 'stun', least = 1e9; for (const o of all(g)) if (arrives(g, o, b) && lands(g, o, b) < soon && (STUNS.includes(o) || frozen(g, o, b))) { if (cost(g, o) < least) { least = cost(g, o); id = o; } }
-    if (!id) { how = 'finish'; for (const o of all(g)) if (arrives(g, o, b) && lands(g, o, b) < soon && cost(g, o) < least) { const d = skillDamage(g, o, b); if (d && d.hit * .85 > b.hp) { least = cost(g, o); id = o; } } }
-    if (!id && !(b.reeled > g.tick)) { how = 'break'; for (const o of ['basic', ...all(g)]) if ((o === 'basic' ? inReach(g, b) : arrives(g, o, b)) && lands(g, o, b) < soon) { const d = skillDamage(g, o, b), c = o === 'basic' ? 0 : cost(g, o); if (d && d.hit * .85 > b.max * TEACH.blow && c < least) { least = c; id = o; } } }
-    if (!id) return false; h.rule = -1; h.lesson = b.kind; h.trick = 'stop'; g.run.tried = { m: b, till: g.tick + soon }; if (how === 'break') b.aimed = g.tick + Math.ceil(lands(g, id, b)) + 3; if (id === 'basic') plain(g, b); else begin(g, id, b); return true;
+  // What could break off the wind-up of b right now: an attack and how it does it, or null.
+  function answer(g, b) {
+    if (!b || !charging(b) || bossy(b) || b.stun > 0) return null; const soon = b.act.at - b.act.t; let id = null, least = 1e9;
+    for (const o of all(g)) if (arrives(g, o, b) && lands(g, o, b) < soon && (STUNS.includes(o) || frozen(g, o, b)) && cost(g, o) < least) { least = cost(g, o); id = o; } if (id) return { id, how: 'stun', soon };
+    for (const o of all(g)) if (arrives(g, o, b) && lands(g, o, b) < soon && cost(g, o) < least) { const d = skillDamage(g, o, b); if (d && d.hit * .85 > b.hp) { least = cost(g, o); id = o; } } if (id) return { id, how: 'finish', soon };
+    if (!(b.reeled > g.tick)) for (const o of ['basic', ...all(g)]) if ((o === 'basic' ? inReach(g, b) : arrives(g, o, b)) && lands(g, o, b) < soon) { const d = skillDamage(g, o, b), c = o === 'basic' ? 0 : cost(g, o); if (d && d.hit * .85 > b.max * TEACH.blow && c < least) { least = c; id = o; } } return id ? { id, how: 'break', soon } : null;
   }
+  function interrupt(g, b) { const w = answer(g, b); if (!w) return false; if (w.how === 'break') b.aimed = g.tick + Math.ceil(lands(g, w.id, b)) + 3; if (w.id === 'basic') plain(g, b); else begin(g, w.id, b); g.run.tried = { m: b, till: g.tick + w.soon }; return true; }
+  // The learned interrupts that are on, each as the two halves of its rule: see lessonRule.
+  const lines = g => g.run.mons.reduce((l, m) => charging(m) && can(g, m, 'stop') && !l.includes(m.kind) ? [...l, m.kind] : l, []).flatMap(kind => { const r = lessonRule(kind), yes = { ...r, main: r.a, taught: kind }; return [yes, { ...yes, ...r.else, no: 1 }]; });
+  // The kind a marked attack belongs to.
+  const about = k => k.act ? k.kind : TELLS[k.tell]?.kind;
+  const left = (g, kind) => { const m = soonest(g.run.mons.filter(m => m.kind === kind)); if (m && !m.act.told) { m.act.told = 1; used(g, kind, 'away'); } };
   // Every blow that lands on m, with its damage. One aimed at a wind-up that takes enough of its life breaks it off.
   function struck(g, m, n) {
     if (!(m.aimed >= g.tick) || n < m.max * TEACH.blow || !(m.act?.k === 'strong' || m.act?.k === 'rush')) return; m.aimed = 0; m.reeled = g.tick + TEACH.again * TPS; if (shrugs(g, m)) return;
@@ -76,9 +90,9 @@ export function lessons({ knows, ready, reach, begin, near, dist, sees, flies, c
     const far = shoots(g) ? 3.5 : m.r + .9, p = { x: m.x + f.x * far, y: m.y + f.y * far }; if (!open(run, p.x, p.y, .3) || !walkTo(g, p, .3)) return false; h.rule = -1; h.lesson = m.kind; h.trick = 'lee'; return true;
   }
   // Everything that acts by itself. True when it did.
-  const act = (g, list) => (settle(g), stop(g, list)) || gap(g, list) || lee(g, list);
+  const act = (g, list) => gap(g, list) || lee(g, list);
   // The end of a blow that has already landed can be cut short for it.
-  function hurry(g, list) { settle(g); const h = g.hero, a = h.act; if (!a || a.t <= a.at || h.roll > 0 || ['portal', 'spin', 'lunge', 'step'].includes(a.id) || !list().length) return; const was = [h.rule, h.lesson, h.trick]; h.act = null; if (!act(g, list())) { h.act = a; [h.rule, h.lesson, h.trick] = was; } }
+  function hurry(g, list) { const h = g.hero, a = h.act; if (!a || a.t <= a.at || h.roll > 0 || ['portal', 'spin', 'lunge', 'step'].includes(a.id) || !list().length) return; const was = [h.rule, h.lesson, h.trick]; h.act = null; if (!act(g, list())) { h.act = a; [h.rule, h.lesson, h.trick] = was; } }
   const shoots = g => own(g).some(id => ['shot', 'point'].includes(SKILLS[id].aim) && reach(g, id) > 4);
   // Which way to roll out of a marked blow: over free floor, out of everything that is about to land, and to where the hero can go on: beside its enemy for a melee hero, away from the others for one that shoots.
   function roll(g, k, x, y) {
@@ -94,11 +108,11 @@ export function lessons({ knows, ready, reach, begin, near, dist, sees, flies, c
   }
   const list = g => Object.keys(LESSONS).filter(k => taught(g, k)).map(kind => ({ kind, on: on(g, kind), text: lessonText(kind), used: g.taught?.[kind] || null }));
   const set = (g, kind, yes) => { g.unlearned ||= {}; if (yes) delete g.unlearned[kind]; else g.unlearned[kind] = true; };
-  return { act, hurry, struck, better, roll, list, set, taught };
+  return { act, hurry, struck, better, roll, list, set, taught, answer, interrupt, settle, lines, about, left };
 }
 // What each trick is, for the page of rules: a title and what it means. The kinds that teach it are listed below it.
 export const SAYS = {
-  stop: ['Break off strong attacks', `Your hero answers a wind-up with a stun, a freeze, a finishing blow or one hit that takes ${Math.round(100 * TEACH.blow)}% of its life. Any of them stops the attack.`],
+  stop: ['Attempt interrupt', `Your hero breaks off a strong attack while the enemy is still charging it: with a stun, a freeze, a finishing blow or one hit that takes ${Math.round(100 * TEACH.blow)}% of its life. When nothing of that is ready, or too many enemies are close, your hero gets out of the way instead.`],
   gap: ['Stand in the gap', 'Your hero steps between the arrows of a fan, or past the outer one.'],
   boss: ['Bosses', 'Where to stand, and which way to roll.'],
 };
@@ -106,5 +120,7 @@ export const groupOf = kind => LESSONS[kind].includes('gap') ? 'gap' : LESSONS[k
 const BOSSES = { toll: 'Stands downstream of him, so his coffins run into him. Picks the best side when it rolls' };
 // One line for each kind: what the hero does against it.
 export const lessonText = kind => { const t = TELLS[MONSTERS[kind].strong?.id]?.text; return BOSSES[kind] || (groupOf(kind) === 'gap' ? `When they ${t}` : `When they wind up to ${t}`); };
+// The name of a learned interrupt, after the attack it is about, or '' for a kind that teaches something else.
+export const lessonName = kind => LESSONS[kind]?.includes('stop') ? `${hazardName(MONSTERS[kind].strong.id)} - Attempt interrupt` : '';
 // The few words that show in the fight.
-export const NOTES = { stop: 'Attack broken off', gap: 'Stepped into the gap', weak: 'Used their weakness', roll: 'Rolled to the best side', lee: 'Went downstream of him' };
+export const NOTES = { stop: 'Attack broken off', away: 'Moved out of the way', gap: 'Stepped into the gap', weak: 'Used their weakness', roll: 'Rolled to the best side', lee: 'Went downstream of him' };

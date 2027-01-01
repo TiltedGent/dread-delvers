@@ -4,7 +4,7 @@ export const TPS = 20; // simulation steps per second
 export const MAX_SKILL = 20; // as in Diablo 2 (Tilted Gent, 30 Dec 2026), see skillbal.js
 export const MAX_RULES = 12;
 export const DEFAULTS = 8; // the most rules a hero gets without the player adding any
-export const MAX_JOINED = 4; // conditions in one rule
+export const MAX_JOINED = 6; // conditions in one rule, and as many again in the check inside it
 export const ruleSlots = lvl => Math.min(MAX_RULES, 4 + Math.floor(lvl / 2)); // four at first, one more every second level
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -410,7 +410,7 @@ export const HIT = { least: 67, gives: 43, full: 16, arm: 4, level: 1,
   // PROVISIONAL (Tilted Gent, 29 Dec 2026: "it might be removed later"): heroes of a low level hit more often, by `by` percent at level 1, less with every level and nothing from level `until` on. To remove it, set early to null. The line on the Hero page goes with it.
   early: { by: 15, until: 40 } };
 export const earlyHit = lvl => HIT.early ? Math.max(0, HIT.early.by * (HIT.early.until - lvl) / (HIT.early.until - 1)) : 0;
-export const COOP = { v: 58, most: 4, life: .7, dmg: .08, offer: 12, better: .01, wait: 6, loot: 20, guard: 2.5,
+export const COOP = { v: 59, most: 4, life: .7, dmg: .08, offer: 12, better: .01, wait: 6, loot: 20, guard: 2.5,
   pace: { all: [1, 2], slow: 450, fine: 300, strikes: 3, rest: 10, longest: 80 } }; // the speeds a host can choose. A player who answers later than `slow` ms `strikes` times in a row slows the room for `rest` seconds, longer each time
 // The stash is shared by all heroes. A merchant's goods change every `every` seconds of play, not with each visit.
 export const STASH = { tabs: 4, start: 2, size: 48, copies: 5 }; // copies: how many of one unique the tab for uniques can hold at most

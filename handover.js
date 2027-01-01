@@ -52,7 +52,7 @@ const foreign = (k, cls) => !!SKILLS[k] && SKILLS[k].hero !== cls;
 // Rules about items that measure the damage of a skill go by the main skill of this class instead.
 function swapSkills(list, cls) { const m = c => { if (obj(c) && foreign(c.el, cls)) c.el = MAIN[cls]; }; for (const r of list || []) [r, ...(r.more || []), r.best, ...(r.min || [])].forEach(m); return list; }
 // What another class can use of a list of fight rules. A rule for one of the three attacks stays, as a plain attack until that attack is chosen.
-function commonRules(list, cls) { return plain(list).filter(r => r.as != null || !foreign(r.a, cls)).map(r => { if (foreign(r.a, cls)) r.a = 'attack'; return r; }); }
+function commonRules(list, cls) { return plain(list).filter(r => r.as != null || !foreign(r.a, cls)).map(r => { if (foreign(r.a, cls)) r.a = 'attack'; if (foreign(r.else?.a, cls)) r.else.a = 'attack'; return r; }); }
 function common(g, w, usual, name) {
   const cls = g.hero.cls, u = w.ui, aim = k => { if (typeof k !== 'string') return k; const [a, el] = k.split(':'); return foreign(el, cls) ? a[0] === '!' ? `${a}:${MAIN[cls]}` : a : k; }, by = (how, ...no) => no.includes(how) ? 'even' : how, start = plain(g.rules);
   for (const k of ['builds', 'build', 'ownPoints', 'planWas', 'advice', 'keys']) delete u[k]; const ui = g.ui = { ...usual, ...u };
