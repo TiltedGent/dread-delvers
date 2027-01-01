@@ -173,7 +173,7 @@ export const THREAT = [
 ];
 export const threat = (level, hero) => THREAT.find(x => level - hero >= x.from);
 
-// The ways to dress the hero in one tap. Damage and survival never give up more than two fifths of the other, and magic find never more than that of either.
+// The ways to dress the hero in one tap. Damage weighs toughness too, survival never gives up more than two fifths of the damage, and magic find never more than that of either.
 // The best whole outfit for a goal, as a key of aimOf. The marks, bag sorting and auto-equip all ask here, so they always agree.
 // It looks again from what it found until nothing gets better, so putting it on never uncovers a next step. What is worn stays when the gain is next to nothing.
 export const goalGear = (g, key, usual, pool) => remember(g, () => goalFor(g, key, usual, pool));
@@ -201,17 +201,18 @@ const worth = (g, a, x, y) => { const at = (o, k, el) => measure(g, o, k, el), [
 export const DRESS = { damage: ['Damage', 'attack'], survive: ['Survival', 'defence'], even: ['Balanced', 'grade'], find: ['Magic find', 'find'] };
 // Only the hero's own magic find counts, so mercenaries and what teammates look for have the first three.
 export const FIGHTS = Object.fromEntries(Object.entries(DRESS).filter(([k]) => k !== 'find'));
-// The other side may fall to 60% of the most the hero's own gear could give, never step by step below that however often this runs.
+// With the survival goal damage, and with magic find both sides, may fall to 60% of the most the hero's own gear could give, never step by step below that however often this runs.
+// The damage goal has no such minimum: it was met at any price, so one tough item in the bag could cost most of the damage. Toughness already counts in the goal itself (LEAN).
 let most = { key: '' };
 function mostOf(g, k, el, pool) {
   const h = g.hero, key = JSON.stringify([h.cls, h.lvl, h.attr, h.skills, pool.map(i => (i.id + (i.cor ? .5 : 0)) * (i.lock ? -1 : 1)).sort((a, b) => a - b)]); if (most.key !== key) most = { key };
   return most[k + partsKey(g, el)] ??= measure(g, choose(g, { best: { k, el }, min: [] }, pool, true).gear, k, el);
 }
 // Gear that is below it already, such as an old piece kept while everything else grew, has to come up to it.
-const HOLDS = { damage: ['stay'], survive: ['dps'], even: [], find: ['dps', 'stay'] }, floorsOf = (g, how, el, pool) => HOLDS[how].map(k => ({ k, el, n: mostOf(g, k, el, pool) * .6 }));
+const HOLDS = { damage: [], survive: ['dps'], even: [], find: ['dps', 'stay'] }, floorsOf = (g, how, el, pool) => HOLDS[how].map(k => ({ k, el, n: mostOf(g, k, el, pool) * .6 }));
 const short = (g, floors, gear) => floors.reduce((n, m) => n + Math.max(0, 1 - measure(g, gear, m.k, m.el) / Math.max(1, m.n)), 0);
 export function dress(g, how, el, pool) {
-  return choose(g, { best: { k: { damage: 'lean', survive: 'stay', even: 'both', find: 'find' }[how], el: how === 'damage' || how === 'even' ? el : undefined }, min: floorsOf(g, how, el, pool), via: HOLDS[how].length ? [{ k: 'both', el }] : [] }, pool, true);
+  return choose(g, { best: { k: { damage: 'lean', survive: 'stay', even: 'both', find: 'find' }[how], el: how === 'damage' || how === 'even' ? el : undefined }, min: floorsOf(g, how, el, pool), via: how !== 'even' ? [{ k: 'both', el }] : [] }, pool, true);
 }
 
 // The one item from the list that helps most, or null. The goal itself has to grow, and the other side may shrink only if the goal grows more for it.
