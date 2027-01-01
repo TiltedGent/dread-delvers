@@ -53,9 +53,9 @@ export function familyScreens(u) {
   // Asks before paying, and warns when the hero can't wear the item yet.
   function makeBox(k) {
     const g = u.g, q = quote(g, k); if (!q || craftNo(g, k)) return u.toast(craftNo(g, k) || 'Not possible'); const name = x => `<strong>${esc(fullName(x))}</strong>`, now = q.now && !q.now.why ? q.now : null;
-    u.ask(`Make with Death's Favor: ${kindName(k)}`, `<p>The base will be ${name(q)}.</p>${q.why ? `<p class="down"><strong>Your hero can't wear it yet.</strong> It ${q.why}. Your hero is level ${g.hero.lvl}.</p>` : '<p class="up">Your hero can wear it right away.</p>'}
+    u.ask(`Make with Death's Favor: ${kindName(k)}`, `<p>The base will be ${name(q)}.</p>${q.why ? `<p class="down"><strong>Your hero may have to wait before wearing it.</strong> It ${q.why}. Your hero is level ${g.hero.lvl}.</p>` : '<p class="up">Your hero can wear it right away.</p>'}
       <ul class="kinlist"><li>Item level ${q.il}, overall roll at least ${FAVOR.roll}%</li><li>Rare, or in ${Math.round(FAVOR.unique * 100)} of 100 cases a unique. A unique can have another base, but never needs a higher level than ${q.level > g.hero.lvl ? q.level : 'your hero has'}</li><li>Costs ${q.cost} of your ${num(favorOf(g))} Favor</li></ul>
-      ${now ? `<p>Or take the base ${name(now)}. It is weaker, but your hero can wear it right away. Item level, rolls and price are the same.</p>` : ''}
+      ${now ? `<p>Or take the base ${name(now)}. Its item level is ${now.il}, so your hero can wear it right away. Rolls and price are the same.</p>` : ''}
       <div class="btns">${button('kinmake1', k, q.why ? 'Make it for later' : 'Make it', !now)}${now ? button('kinmake1', `${k},now`, 'Make one to wear now', true) : ''}${button('close', '', 'Not now')}</div>`);
   }
   const undoable = () => before && !u.room() && Date.now() - before.at < BACK;

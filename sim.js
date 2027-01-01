@@ -8,7 +8,7 @@ import { freshWatch, tidyWatch, watching, isOpen, judgeZone } from './routewatch
 import { WATCH } from './numbers.js';
 import { DEFAULTS } from './numbers.js';
 import * as Armour from './armour.js'; import { Kinds, rootOf, HIT, earlyHit, RETIRED, fullName, dropRows } from './content.js'; import * as Own from './ownroll.js'; import { refitAll } from './ownfit.js'; import { mainOf, gradeSpecial, WEIGHT } from './itemscore.js'; export { mainOf };
-import { spellBase, lampBase, tagAt, offhandKind, EXTRA, stepChance, RANGED, perilLevel, baseOf, spanAt, AVOID, SCALES, SCALING, GRADES, GAINS, EVADE, STAVES, CRIPPLE, STRONG, staffEl, staffRange, baseName, CASTER, GIVES, MOVING, ROAM, ROLL, CUT, GEAR, PRICES, GAMBLE, CORNER, SOCKETS, COST, STATES, RESPEC, MAPS, F, RANK, HARD, HERO, HEROES, WET, QUEST, MERCS, LIGHTS, HIRE, HIRED, WEAPONS, WEAPON_TEXT, ATTRS, PACE, DROPS, LUCK, LOST, CHASE, STUCK, DODGE, LORE, TRAITS, TELLS, LEVELS, HABITS, TOWN, MAX_JOINED, PERIL, openTiers, tiersOn, affixOf, worthOf, renamed, uniqueMake, uniqueBase, uniqueStats, TPS, SKILLS, MAX_SKILL, CONDITIONS, ruleSlots, SUGGESTED, MONSTERS, MODS, MOD_IDS, REFILL, PICK, LEADERS, ZONES, BASES, AFFIXES, UNIQUES, EFFECTS, STATUS, STATE_TEXT, SHRINE_TEXT, RARE_A, RARE_B, ELEMENTS, bossy, COOP, WALK, OPTIMIZE, ODDS, STASH, SHOP, CHEST, SHRINES, NAMED, NAMED_RANK } from './content.js';
+import { spellBase, lampBase, tagAt, offhandKind, EXTRA, stepChance, RANGED, perilLevel, baseOf, spanAt, AVOID, SCALES, SCALING, GRADES, GAINS, EVADE, STAVES, CRIPPLE, STRONG, staffEl, staffRange, baseName, CASTER, GIVES, MOVING, ROAM, ROLL, CUT, GEAR, PRICES, GAMBLE, CORNER, SOCKETS, COST, STATES, RESPEC, MAPS, F, RANK, HARD, HERO, HEROES, WET, QUEST, MERCS, LIGHTS, HIRE, HIRED, WEAPONS, WEAPON_TEXT, ATTRS, PACE, DROPS, LUCK, LOST, CHASE, STUCK, DODGE, LORE, TRAITS, TELLS, LEVELS, HABITS, TOWN, MAX_JOINED, PERIL, openTiers, tiersOn, affixOf, worthOf, renamed, uniqueMake, uniqueBase, uniqueStats, baseFrom, makeFrom, TPS, SKILLS, MAX_SKILL, CONDITIONS, ruleSlots, SUGGESTED, MONSTERS, MODS, MOD_IDS, REFILL, PICK, LEADERS, ZONES, BASES, AFFIXES, UNIQUES, EFFECTS, STATUS, STATE_TEXT, SHRINE_TEXT, RARE_A, RARE_B, ELEMENTS, bossy, COOP, WALK, OPTIMIZE, ODDS, STASH, SHOP, CHEST, SHRINES, NAMED, NAMED_RANK } from './content.js';
 import { seedRng, rnd, int, pick, clamp, dist, weighted, emit } from './dice.js';
 import { solid, open, move, sees, flies, clear, reflow, steps, stepDown, onFloor } from './ground.js';
 import { ranged, rangedNumbers } from './ranged.js';
@@ -22,7 +22,7 @@ import { avoiding } from './avoid.js';
 import { bests, BEST, kindOf } from './best.js'; export { BEST, kindOf };
 import { count, closeTally, freshTally, used, did } from './tally.js';
 let by = null; // the skill whose hit lands right now, for the counts
-import { inName } from './affixnames.js'; import { POWER, BOLT, SHARES, TRAPS, CROWS, MOST, FULL, STUN, plateShare } from './rebal.js'; import { STONES, WORDS, stoneGives, stoneText, stoneOf, wordOf, given, maxHoles, openHoles, noSet, wordFits, spelled, withStone, withWord, wordSpans, makes, holeCost, finish as finishWord, pickStone } from './sockets.js'; export { STONES, WORDS, stoneGives, stoneText, given, maxHoles, openHoles, withStone, withWord, wordSpans, makes, holeCost };
+import { inName } from './affixnames.js'; import { POWER, BOLT, SHARES, TRAPS, CROWS, MOST, FULL, STUN, plateShare } from './rebal.js'; import { STONES, WORDS, stoneGives, stoneText, stoneOf, wordOf, given, maxHoles, openHoles, noSet, wordFits, spelled, withStone, withWord, wordSpans, wordFrom, makes, holeCost, finish as finishWord, pickStone } from './sockets.js'; export { STONES, WORDS, stoneGives, stoneText, given, maxHoles, openHoles, withStone, withWord, wordSpans, makes, holeCost };
 import { fights, ways, skin, soft, HITS, PITS, pits, wading, flares } from './act2-fight.js';
 import { stagFights, stagTricks, bared, taken, aims, stopped, broken, whole } from './act3-stag.js'; import { hush, cover, stirs, PITS as PITS3, SHOTS as SHOTS3, CLAWS as CLAWS3 } from './act3-ways.js'; import { moveIn, ACT3 } from './act3.js';
 Object.assign(PITS, PITS3);
@@ -277,7 +277,7 @@ export function weaponFacts(it) {
   const size = x => (SKILLS.arc.range + (x.reach || 0)) ** 2 * Math.acos(x.cone); return { cls, aps, reach: Math.round((1.7 + (w.reach || 0)) * 10) / 10, area: Math.round(20 * size(w) / size(WEAPONS.axe)) * 5 };
 }
 // The attribute a weapon asks for, or null: {might: 24}.
-export function needsAttr(it) { if (it?.rq) return Kinds.asks(it.slot, rootOf(it), it.slot === 'weapon' ? armOf(it) : BASES[it.slot][it.b]?.[6] === 'vesper' ? 'vesper' : offhandKind(it), it.il); const w = it?.slot === 'weapon' && WEAPONS[armOf(it)].needs; return w ? { [w[0]]: Math.round(w[1] + w[2] * needsLevel(it)) } : null; }
+export function needsAttr(it) { if (it?.rq) return Kinds.asks(it.slot, rootOf(it), it.slot === 'weapon' ? armOf(it) : BASES[it.slot][it.b]?.[6] === 'vesper' ? 'vesper' : offhandKind(it), it.il); const w = it?.slot === 'weapon' && WEAPONS[armOf(it)].needs; return w ? { [w[0]]: Math.round(w[1] + w[2] * oldLevel(it)) } : null; }
 export const needsRenown = it => it?.rq ? Kinds.renownFor(it.il) : 0;
 // The places whose piece gives nothing for now, because the hero lacks the attribute it asks for.
 export const idleGear = (g, gear = g.hero.gear) => Kinds.idle(g.hero.attr, gear, asksFor, gives);
@@ -399,7 +399,17 @@ export function rolls(it) {
   });
   return { base: 0, open: it.rar ? places - lines.length : 0, can, main, lines };
 }
-export const needsLevel = it => Math.max(Math.min(HERO.maxLevel, BASES[it.slot][it.b][1]), ...(it.set || []).map(id => stoneOf(id).need));
+const stoneLevel = it => Math.max(1, ...(it.set || []).map(id => stoneOf(id).need)), oldLevel = it => Math.max(Math.min(HERO.maxLevel, BASES[it.slot][it.b][1]), stoneLevel(it)); // oldLevel: what weapons from before reckon their attribute by
+// The tier a modifier of an item is from, or the one its value fits when the item doesn't say.
+const tierAt = (a, it, k) => a[4][it.ti?.[k] ?? Math.max(0, a[4].findLastIndex((t, i) => i <= tiersOn(a[4], it.il).at(-1) && it.st[k] >= t[1]))]?.[0] || 1;
+// The hero level an item asks for (Tilted Gent, 1 Jan 2027): the lowest item level its base drops at or the one its highest modifier opens at, whichever is higher, and that of its stones.
+// It never asks for more than its own item level, and for the highest hero level at most. From there on it is Renown that counts. A unique goes by the level of its version, a rune word by the tiers of what it adds.
+export function needsLevel(it) {
+  let l = Math.max(baseFrom(it), it.sk ? Kit.from : 1); const tag = itemTag(it.slot, it.b);
+  if (it.rar === 3) { const u = UNIQUES.find(x => x[6] === it.u || x[0] === it.name); if (u) l = Math.max(l, makeFrom(u, uniqueMake(u, it.il))); }
+  else for (const k in it.st) { const a = !(k === 'slow' && it.ti?.slow) && affixOf(it, k, tag); if (a) l = Math.max(l, tierAt(a, it, k)); }
+  if (it.word) l = Math.max(l, wordFrom(wordOf(it.word), it)); return Math.max(Math.min(l, it.il || l, HERO.maxLevel), stoneLevel(it));
+}
 // What an item sells for, and what it is worth to somebody who buys it: by its level, its rarity and how well it rolled. An unidentified one counts as average.
 const rolled = it => 1 + PRICES.roll * ((it.hid || !it.rar ? 50 : clamp(it.gr || 0, 0, 100)) - 50) / 50;
 export const price = it => Math.max(1, Math.round((PRICES.base + it.il) * PRICES.sell[it.rar] * rolled(it)));
@@ -489,7 +499,7 @@ export function lock(g, id) { const it = [...g.bag, ...Object.values(g.hero.gear
 export function optimize(g, how = 'balanced', skill = 'basic') {
   const [d, t] = OPTIMIZE[how], now = planned(g), slots = Object.keys(HOLDS), seen = new Set();
   const worth = gear => judged(g, gear, skill), rate = gear => { const w = worth(gear); return Math.pow(Math.max(w.dps, .01), d) * Math.pow(w.tough, t); };
-  const pool = [...Object.values(now), ...g.bag, ...(stashNear(g) ? g.stash.flatMap(t => t.items) : [])].filter(i => i && !i.hid && (suits(g, i) || Object.values(now).includes(i)) && (mayWear(g, i) || (needsLevel(i) <= g.hero.lvl && Object.values(now).includes(i))) && !seen.has(i.id) && seen.add(i.id));
+  const pool = [...Object.values(now), ...g.bag, ...(stashNear(g) ? g.stash.flatMap(t => t.items) : [])].filter(i => i && !i.hid && (suits(g, i) || Object.values(now).includes(i)) && (mayWear(g, i) || Object.values(now).includes(i)) && !seen.has(i.id) && seen.add(i.id));
   // Climbs one change at a time, once from what is worn and once from nothing, since a two-handed weapon and a shield exclude each other.
   const climb = (gear, from = pool) => { let at = rate(gear); for (let pass = 0; pass < 6; pass++) { let moved = false;
     for (const s of slots) { if (gear[s]?.lock) continue; for (const it of from) {
@@ -791,7 +801,7 @@ export function mercPower(g, id = g.merc.id, gear) { let s = mercStats(g, id, ge
 export function wearMerc(g, slot, id) { const now = g.merc && g.mercs[g.merc.id].gear; return !!now && wearMercSet(g, { [slot]: id }); }
 export function wearMercSet(g, ids) {
   if (!g.merc || !canChange(g)) return false; const id = g.merc.id, now = g.mercs[id].gear, gear = { ...now }, all = [...g.bag, ...(stashNear(g) ? g.stash.flatMap(t => t.items) : []), ...Object.values(now)];
-  for (const s of HIRE.slots) if (s in ids) { const it = ids[s] ? all.find(x => x?.id === ids[s]) : null; if (ids[s] && (!it || it.slot !== s || !mercFits(id, it) || needsLevel(it) > g.hero.lvl)) return false; if (it) gear[s] = it; else delete gear[s]; }
+  for (const s of HIRE.slots) if (s in ids) { const it = ids[s] ? all.find(x => x?.id === ids[s]) : null; if (ids[s] && (!it || it.slot !== s || !mercFits(id, it) || (it !== now[s] && needsLevel(it) > g.hero.lvl))) return false; if (it) gear[s] = it; else delete gear[s]; }
   if (twoHanded(gear.weapon) && gear.offhand) { if (ids.weapon) delete gear.offhand; else delete gear.weapon; }
   const used = new Set(Object.values(gear)), left = [...g.bag, ...Object.values(now)].filter(i => i && !used.has(i)); if (!tuck(g, used, left)) return false;
   g.bag = left; for (const k in g.wait) if ([...used].some(i => i.id === g.wait[k])) delete g.wait[k]; g.mercs[id].gear = gear; const a = !g.town && g.run?.ally; if (a) { a.s = mercStats(g, a.id, undefined, boosts(a)); a.max = a.s.max; a.hp = Math.min(a.hp, a.max); } return true;

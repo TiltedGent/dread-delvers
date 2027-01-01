@@ -58,6 +58,9 @@ export function wordSpans(w, it) {
   Object.assign(out, p.keep); known.set(key, out); return out;
 }
 
+// The item level at which the newest of those modifiers opens.
+export const wordFrom = (w, it) => Math.max(1, ...N.WORD_ROLLS[w.id].roll.map(k => { const tag = tagAt(it.slot, it.b), a = AFFIXES[rowOf(k, tag) < 0 ? AFFIXES.findIndex((a, i) => a[0] === k && !RETIRED[i] && !a[5] && a[1].length) : rowOf(k, tag)]; return a ? a[4][openTiers(a[4], it.il || 1).at(-1) ?? 0][0] : 1; }));
+
 // Copies of an item with one more stone or a word in it, for previews. `at` is where between the least and the most the word rolls.
 export const withStone = (it, id) => ({ ...it, set: [...(it.set || []), id] });
 export const withWord = (it, id, at) => { const w = wordById[id]; return { ...it, set: [...w.runes], word: id, wordSt: Object.fromEntries(Object.entries(wordSpans(w, it)).map(([k, [lo, hi]]) => [k, TENTHS.includes(k) ? Math.round(10 * (lo + (hi - lo) * at)) / 10 : Math.round(lo + (hi - lo) * at)])), fx: rollFx(id, (lo, hi) => Math.round(lo + (hi - lo) * at)) }; };

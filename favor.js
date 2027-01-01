@@ -18,15 +18,15 @@ export const crafts = g => [...HEROES[g.hero.cls].likes, ...Object.keys(BASES).f
 const slotOf = what => WEAPONS[what] ? 'weapon' : HELD[what] ? 'offhand' : what, asks = (slot, b) => Math.min(HERO.maxLevel, BASES[slot][b][1]);
 // Always the same choice until something was made, so nobody can look for another base by opening the page again.
 const settle = (g, what, n) => { let z = (g.family?.made || 0) + 1; for (const c of `${g.seed}${what}`) z = Math.imul(z ^ c.charCodeAt(0), 0x01000193) >>> 0; return ((z ^ z >>> 15) >>> 0) % n; };
-// { what, slot, b, il, cost, level, why }: level is what the item asks for, why says what keeps this hero from wearing it right now, or ''.
-// now: the same for the best base the hero can wear by its level, when the first one has to wait.
+// { what, slot, b, il, cost, level, why }: level is the most the item can ask for, why says what keeps this hero from wearing it right now, or ''.
+// now: the same for an item of the hero's own level, when the first one may have to wait.
 export function quote(g, what) {
   if (!crafts(g).includes(what)) return null; const slot = slotOf(what), il = craftLevel(g), fits = x => slot === 'weapon' ? x[5] === what : slot !== 'offhand' || (x[4] || slot) === what, best = most => {
     const may = b => BASES[slot][b][1] <= il && asks(slot, b) <= most, meets = b => !K.canWear({ ...g, hero: { ...g.hero, lvl: HERO.maxLevel } }, { id: 0, slot, b, il, rar: 2, st: {}, rq: 1 }), first = l => { const m = l.filter(meets); return m.length ? m : l; }, // types whose attribute the hero has come first
       late = first(il >= Own.TIERS.from ? dropRows(slot, il, fits).filter(may) : []), all = first(dropRows(slot, il, fits, true).filter(may)), top = Math.max(...all.map(b => BASES[slot][b][1])); // from item level 100 on all bases of a place are about equal
     const same = late.length ? late : all.filter(b => BASES[slot][b][1] === top); return same.length ? same[settle(g, what, same.length)] : null; };
-  const say = b => { const it = { id: 0, slot, b, il, rar: 2, st: {}, rq: 1 }, level = K.needsLevel(it), rest = K.canWear({ ...g, hero: { ...g.hero, lvl: HERO.maxLevel } }, it); return { what, slot, b, il, cost: craftCost(g), level, why: [level > g.hero.lvl && `needs level ${level}`, rest && rest[0].toLowerCase() + rest.slice(1)].filter(Boolean).join(' and ') }; };
-  const b = best(Infinity); if (b == null) return null; const q = say(b); if (q.level > g.hero.lvl) { const x = best(g.hero.lvl); if (x != null) q.now = say(x); } return q;
+  const say = (b, il) => { const it = { id: 0, slot, b, il, rar: 2, st: {}, rq: 1 }, level = Math.min(HERO.maxLevel, il) /* its modifiers can ask for as much */, rest = K.canWear({ ...g, hero: { ...g.hero, lvl: HERO.maxLevel } }, it); return { what, slot, b, il, cost: craftCost(g), level, why: [level > g.hero.lvl && `can need up to level ${level}`, rest && rest[0].toLowerCase() + rest.slice(1)].filter(Boolean).join(' and ') }; };
+  const b = best(Infinity); if (b == null) return null; const q = say(b, il); if (q.level > g.hero.lvl) { const x = best(g.hero.lvl); if (x != null) q.now = say(x, g.hero.lvl); } return q; // an item of the hero's own level never asks for more
 }
 export function craftNo(g, what) { if (!opens(g)) return 'Not here'; const q = quote(g, what); return !q ? 'Not possible' : favorOf(g) < q.cost ? `You need ${q.cost} Favor` : g.bag.length >= K.bagSize(g) ? 'Your bag is full' : ''; }
 // The uniques that can come out: none that asks for more than the hero's level or what the player was told.

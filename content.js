@@ -133,6 +133,8 @@ export const tiersOn = (tiers, il) => { const l = openTiers(tiers, il); return l
 export const uniqueMake = (u, il) => Math.max(0, Math.min(H.at.length, Math.floor((il + 1 - u[3]) / N.MAKES.up)));
 // Four uniques became cloth. Copies found before that keep their plate.
 export const baseFits = (u, k, b) => uniqueBase(u, k) === b || (u[2] < 2 && Kinds.KINDS.on && ['the-cold-shoulder', 'the-greedy-hearth', 'hat-full-of-crows', 'the-tenant-below'].includes(u[6]) && uniqueBase([...u.slice(0, 2), 2], k) === b);
+// The lowest item level at which the base of an item drops, and at which a unique comes in this version.
+export const baseFrom = it => late(it) ? Own.TIERS.from : Math.max(1, BASES[it.slot][it.b][1] - 1), makeFrom = (u, k) => Math.max(1, u[3] + N.MAKES.up * k - 1);
 export const uniqueBase = (u, k) => { if (k > N.MAKES.count) { const i = (META[u[1]]?.old || []).indexOf(`${T.MAKES[N.MAKES.last - 1]} ${BASES[u[1]][u[2]][0]}`); return i < 0 ? u[2] : i; } if (u[1] === 'weapon' && u[2] >= FIRST_BOW) return u[2] + BOWS.length * k; const n = N.BASES[u[1]].length; return u[2] + (BASES[u[1]].length > n ? n * k : 0); };
 export const uniqueStats = (u, k, il = 0) => map(u[4], ([lo, hi], s) => { const x = Aim.grown(s, il) * (k && N.GROWS.includes(s) ? H[sort(s) === 'step' ? 'some' : sort(s)][k - 1] : 1); const q = TENTHS.includes(s) ? 10 : 1; return [Math.round(lo * x * q) / q, Math.round(hi * x * q) / q]; });
 export const UNIQUES = N.UNIQUES.map(([id, ...u]) => [T.UNIQUES[id][0], ...u, T.UNIQUES[id][1], id]);

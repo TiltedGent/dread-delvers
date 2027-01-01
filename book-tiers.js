@@ -43,7 +43,7 @@ export function baseFacts(e, page) {
   if (e.cls) out.push(['Skill bonus', `+1 to ${GEAR.most} to one skill of the ${HERO_TEXT[e.cls].name}`]);
   const needs = {}; for (const x of [...its, ...last]) { const it = { ...x, il: Math.max(x.il, Math.min(Kinds.NEEDS.from, to ?? 1)) }, n = S.needsAttr(it); for (const k in n) needs[k] = [Math.min(n[k], needs[k]?.[0] ?? Infinity), Math.max(n[k], needs[k]?.[1] ?? 0)]; }
   const asks = Object.entries(needs).map(([k, [a, b]]) => `${say(a, b)} ${ATTRS[k][0]}`), fame = [Kinds.renownFor(from), Kinds.renownFor(to ?? from)], lvl = span(S.needsLevel);
-  if (META[e.slot]) { if (fame[1]) asks.push(`${say(...fame)} Renown`); if (lvl[1] > 1) asks.unshift(`level ${range(...lvl)}`); if (asks.length) out.push(['Needs', and(asks, asks.length > 2 && e.cls && Object.keys(needs).length > 1 ? 'or' : 'and')]); }
+  if (META[e.slot]) { if (fame[1]) asks.push(`${say(...fame)} Renown`); if (lvl[1] > 1) asks.unshift(`level ${range(...lvl)}${lvl[1] < 100 ? ' or more' : ''}`); if (asks.length) out.push(['Needs', and(asks, asks.length > 2 && e.cls && Object.keys(needs).length > 1 ? 'or' : 'and')]); }
   const holes = Math.max(...last.map(openHoles)); if (holes) out.push(['Sockets', `up to ${holes}`]);
   return { from, to, lines: out, it: its[0] };
 }
